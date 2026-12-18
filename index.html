@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>五子棋 · V1 / V2</title>
+<style>
+:root{--paper:#f2e8d5;--line:#9c805c;--ink:#30271e;--accent:#8a5637}
+*{box-sizing:border-box}body{margin:0;background:#f5f1e9;color:var(--ink);font-family:system-ui,-apple-system,"PingFang SC",sans-serif;display:flex;justify-content:center;padding:22px 12px}
+main{width:min(100%,620px)}header{text-align:center;margin-bottom:14px}h1{font-size:25px;margin:4px}header p{font-size:13px;color:#786b5d;margin:5px}
+.panel{background:#fffaf2;border:1px solid #e3d6c2;border-radius:14px;padding:12px;margin:10px 0;box-shadow:0 3px 12px #4b38200b}
+.row{display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap}.row label{font-size:13px;color:#6e5a46}
+button,select{border:1px solid #c9b79e;border-radius:9px;background:#fffaf2;color:#453729;padding:8px 11px;font-size:13px;cursor:pointer}button.active{background:#725039;color:white;border-color:#725039}button:disabled{opacity:.4;cursor:not-allowed}
+#boardWrap{position:relative;width:100%;aspect-ratio:1;background:var(--paper);border:1px solid #d3c0a1;border-radius:5px;overflow:hidden;touch-action:manipulation}
+canvas{display:block;width:100%;height:100%;cursor:pointer}
+#status{text-align:center;font-weight:650;font-size:14px;min-height:22px}
+.skills{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.skills button{padding:10px 4px;font-size:12px;min-height:54px}.skills small{display:block;font-size:10px;opacity:.72;margin-top:3px}
+.actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}.hint{text-align:center;font-size:11px;color:#897b6a;margin:8px 0 0}
+#fx{position:absolute;inset:0;pointer-events:none;display:none;background:radial-gradient(circle at 50% 50%,#fff9d9 0,#f6c77a88 16%,#9c563355 43%,transparent 70%);animation:flash .9s ease-out}
+#fx:after{content:"";position:absolute;inset:8%;background:linear-gradient(28deg,transparent 49.5%,#fff 50%,transparent 50.5%),linear-gradient(87deg,transparent 49.5%,#fff 50%,transparent 50.5%),linear-gradient(143deg,transparent 49.5%,#fff 50%,transparent 50.5%);opacity:.9}
+@keyframes flash{0%{opacity:0;transform:scale(.5)}25%{opacity:1}100%{opacity:0;transform:scale(1.2)}}
+@media(max-width:430px){body{padding:12px 8px}.panel{padding:9px}.skills{gap:5px}.skills button{font-size:11px}}
+</style></head>
+<body><main>
+<header><h1>五子棋</h1><p>11 × 11 · 单人对弈 · 特殊技能</p></header>
+<section class="panel"><div class="row"><label>版本</label><button id="v1" class="active">V1 经典</button><button id="v2">V2 技能版</button></div><div class="row" style="margin-top:9px"><label>执棋颜色</label><button id="black" class="active">黑棋</button><button id="white">白棋</button></div></section>
+<section id="boardWrap"><canvas id="board" width="660" height="660" aria-label="五子棋棋盘"></canvas><div id="fx"></div></section>
+<section class="panel"><div id="status">请选择棋色开始游戏</div><div class="hint" id="hint">黑棋先行 · 连成五子获胜</div></section>
+<section class="panel"><div class="skills">
+<button data-skill="convert">睾丸扭转<small>转化一枚敌棋</small></button>
+<button data-skill="swap">变性手术<small>交换双方棋色</small></button>
+<button data-skill="fill">操棋盘<small>填满空位并结束</small></button>
+<button data-skill="flip">掀棋盘<small>终结这场对局</small></button>
+</div><div class="hint">V2 技能每局限用一次；先选择技能，再按提示操作。</div></section>
+<section class="panel actions"><button id="undo">悔棋</button><button id="restart">重新开始</button></section>
+</main>
+<script>
+(()=>{const N=11,cv=document.querySelector('#board'),ctx=cv.getContext('2d'),status=document.querySelector('#status'),hint=document.querySelector('#hint'),fx=document.querySelector('#fx');
+let version=1,human=1,board=[],turn=1,done=false,broken=false,skill=null,used={},history=[],msg='';
+const center=5,cell=60,margin=30;
+function fresh(){board=Array.from({length:N},()=>Array(N).fill(0));turn=1;done=false;broken=false;skill=null;used={};history=[];msg='';if(version===1||human===-1){board[5][5]=-1;turn=human===-1?human:1;if(version===1&&human===-1)turn=1;}render();update();if(version===1&&human===-1)aiMove();else if(human===-1){board[5][5]=1;turn=-1;render();update();}}
+function save(){history.push({board:board.map(r=>r.slice()),turn,human,done,broken,used:{...used},msg});if(history.length>100)history.shift()}
+function draw(){ctx.clearRect(0,0,660,660);ctx.fillStyle='#f2e8d5';ctx.fillRect(0,0,660,660);ctx.strokeStyle='#9c805c';ctx.lineWidth=1.25;for(let i=0;i<N;i++){let p=margin+i*cell;ctx.beginPath();ctx.moveTo(p,margin);ctx.lineTo(p,margin+10*cell);ctx.stroke();ctx.beginPath();ctx.moveTo(margin,p);ctx.lineTo(margin+10*cell,p);ctx.stroke()}[[2,2],[2,8],[5,5],[8,2],[8,8]].forEach(([x,y])=>{ctx.beginPath();ctx.arc(margin+x*cell,margin+y*cell,4,0,Math.PI*2);ctx.fillStyle='#8d704e';ctx.fill()});for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(board[y][x]){ctx.beginPath();ctx.arc(margin+x*cell,margin+y*cell,22,0,Math.PI*2);let g=ctx.createRadialGradient(margin+x*cell-7,margin+y*cell-8,2,margin+x*cell,margin+y*cell,24);if(board[y][x]===1){g.addColorStop(0,'#fff');g.addColorStop(1,'#d8d8d8')}else{g.addColorStop(0,'#777');g.addColorStop(1,'#080808')}ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=board[y][x]===1?'#aaa':'#111';ctx.stroke()}}
+function render(){draw();document.querySelectorAll('[data-skill]').forEach(b=>{let k=b.dataset.skill;b.disabled=version!==2||!!used[k]||done});}
+function update(){status.textContent=done?(msg||'本局结束'):skill==='convert'?'选择一枚对方棋子进行转化':turn===human?'轮到你落子':'AI 思考中…';hint.textContent=done?'点击“重新开始”开启新局':version===1?'V1 经典规则 · 连成五子获胜':'V2 技能规则 · 黑棋可自由开局';document.querySelector('#undo').disabled=!history.length}
+function win(x,y,c){for(let [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){let n=1;for(let s of [-1,1]){let a=x+s*dx,b=y+s*dy;while(a>=0&&a<N&&b>=0&&b<N&&board[b][a]===c){n++;a+=s*dx;b+=s*dy}}if(n>=5)return true}return false}
+function end(c){done=true;msg=c===human?'你赢了！':'AI 获胜';}
+function place(x,y,c){if(board[y][x]||done)return false;board[y][x]=c;if(win(x,y,c))end(c);return true}
+function evaluate(x,y,c){let score=0;for(let [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){let count=1,open=0;for(let s of [-1,1]){let a=x+s*dx,b=y+s*dy;while(a>=0&&a<N&&b>=0&&b<N&&board[b][a]===c){count++;a+=s*dx;b+=s*dy}if(a>=0&&a<N&&b>=0&&b<N&&!board[b][a])open++}score+=count>=5?100000:count===4?open*12000:count===3?open*900:count===2?open*80:open*5}return score}
+function aiMove(){if(done)return;let best=null,bestScore=-1;for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!board[y][x]){let near=false;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(board[y+j]?.[x+i])near=true;if(!near&&board.flat().some(Boolean))continue;board[y][x]=-1;let attack=evaluate(x,y,-1);board[y][x]=1;let defend=evaluate(x,y,1);board[y][x]=0;let score=Math.max(attack,defend*.98)+Math.random()*2;if(score>bestScore){bestScore=score;best=[x,y]}}if(!best){done=true;msg='平局';return}place(best[0],best[1],-1);turn=human;render();update()}
+function afterHuman(){if(!done){turn=-1;render();update();setTimeout(aiMove,220)}else{render();update()}}
+cv.addEventListener('click',e=>{if(done||turn!==human)return;let r=cv.getBoundingClientRect(),x=Math.round(((e.clientX-r.left)/r.width*660-margin)/cell),y=Math.round(((e.clientY-r.top)/r.height*660-margin)/cell);if(x<0||x>=N||y<0||y>=N)return;if(skill==='convert'){if(board[y][x]!==-human)return;save();board[y][x]=human;used.convert=true;skill=null;if(win(x,y,human))end(human);render();update();if(!done)afterHuman();return}if(board[y][x])return;save();if(place(x,y,human)){skill=null;afterHuman()}});
+document.querySelectorAll('[data-skill]').forEach(b=>b.onclick=()=>{let k=b.dataset.skill;if(version!==2||used[k]||done)return;if(k==='convert'){skill=k;update();return}save();used[k]=true;if(k==='swap'){human=-human;turn=human;msg='双方棋色已交换';}if(k==='fill'){for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!board[y][x])board[y][x]=human;done=true;msg='棋盘已被填满。胜负之外，皆是棋子。'}if(k==='flip'){done=true;broken=true;msg='棋盘掀翻！这局不按常理结束。';fx.style.display='block';setTimeout(()=>fx.style.display='none',950)}skill=null;render();update()});
+document.querySelector('#undo').onclick=()=>{let s=history.pop();if(!s)return;board=s.board;turn=s.turn;human=s.human;done=s.done;broken=s.broken;used=s.used;msg=s.msg;skill=null;render();update()};
+document.querySelector('#restart').onclick=()=>{fresh()};
+function setVersion(v){version=v;document.querySelector('#v1').classList.toggle('active',v===1);document.querySelector('#v2').classList.toggle('active',v===2);fresh()}
+document.querySelector('#v1').onclick=()=>setVersion(1);document.querySelector('#v2').onclick=()=>setVersion(2);
+document.querySelector('#black').onclick=()=>{human=-1;document.querySelector('#black').classList.add('active');document.querySelector('#white').classList.remove('active');fresh()};
+document.querySelector('#white').onclick=()=>{human=1;document.querySelector('#white').classList.add('active');document.querySelector('#black').classList.remove('active');fresh()};
+fresh();
+})();
+</script></body></html>
